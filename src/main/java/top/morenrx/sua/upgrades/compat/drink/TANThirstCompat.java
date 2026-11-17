@@ -58,7 +58,7 @@ public class TANThirstCompat implements IThirstCompat {
         }
 
         IThirst thirst = ThirstHelper.getThirst(player);
-        if (thirst == null) {
+        if (thirst == null || thirst.getThirst() > thirstBefore) {
             return;
         }
         if (drinkItem.is(ModTags.Items.DRINKS)) {

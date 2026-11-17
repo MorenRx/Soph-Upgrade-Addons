@@ -12,6 +12,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import top.morenrx.sua.init.SUADataComponents;
 import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
 
 import java.util.ArrayList;
@@ -22,13 +23,19 @@ public class NetworkUpgradeHelper {
 
     public static InteractionResultHolder<ItemStack> handleUse(Level level, Player player, InteractionHand hand, BooleanSupplier isEnable) {
         ItemStack stack = player.getItemInHand(hand);
-        if (!isEnable.getAsBoolean()) return InteractionResultHolder.pass(stack);
+        if (!isEnable.getAsBoolean() || !NetworkStorageProvider.get().hasExternalStorages()) {
+            return InteractionResultHolder.pass(stack);
+        }
 
         if (player.isCrouching()) {
             InteractionResultHolder<ItemStack> bindAirResult = NetworkStorageProvider.get().onBindAir(level, player, hand, stack);
             if (bindAirResult.getResult().consumesAction()) {
                 return bindAirResult;
             }
+            return InteractionResultHolder.pass(stack);
+        }
+
+        if (!NetworkStorageProvider.get().hasAnyExternalBinding(stack)) {
             return InteractionResultHolder.pass(stack);
         }
 
@@ -42,7 +49,7 @@ public class NetworkUpgradeHelper {
     public static InteractionResult handleUseOn(UseOnContext context, BooleanSupplier isEnable) {
         Level level = context.getLevel();
         Player player = context.getPlayer();
-        if (player == null || !player.isCrouching() || !isEnable.getAsBoolean()) {
+        if (player == null || !player.isCrouching() || !isEnable.getAsBoolean() || !NetworkStorageProvider.get().hasExternalStorages()) {
             return InteractionResult.PASS;
         }
 
@@ -60,11 +67,17 @@ public class NetworkUpgradeHelper {
             return;
         }
 
+        if (!NetworkStorageProvider.get().hasExternalStorages()) {
+            return;
+        }
+
         List<Component> linkedTooltips = new ArrayList<>();
         NetworkStorageProvider.get().appendTooltips(stack, linkedTooltips);
 
         if (linkedTooltips.isEmpty()) {
-            tooltip.add(Component.translatable("item.soph_upgrade_addons.network_pickup_upgrade.tooltip.unlinked").withStyle(ChatFormatting.DARK_AQUA));
+            if (!NetworkStorageProvider.Data.BACKPACK.equals(stack.get(SUADataComponents.NETWORK_TYPE))) {
+                tooltip.add(Component.translatable(stack.getDescriptionId() + ".tooltip.unlinked").withStyle(ChatFormatting.DARK_AQUA));
+            }
         } else {
             tooltip.addAll(linkedTooltips);
         }

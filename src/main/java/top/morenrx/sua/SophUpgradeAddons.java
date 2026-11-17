@@ -23,7 +23,9 @@ public class SophUpgradeAddons {
         SUARecipes.init(modEventBus);
         SUANetwork.init(modEventBus);
 
-        SalvagingHelper.init();
+        if (SUACompat.APOTHEOSIS.getAsBoolean()) {
+            SalvagingHelper.init();
+        }
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
             SUAClient.init(modEventBus);

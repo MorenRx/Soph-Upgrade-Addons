@@ -1,10 +1,13 @@
 package top.morenrx.sua.init;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -107,7 +110,16 @@ public class SUAItems {
         ITEMS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
         modEventBus.addListener(SUAItems::registerContainers);
+        modEventBus.addListener(SUAItems::modifyDefaultComponents);
         EnderChestUpgrade.init();
+    }
+
+    private static void modifyDefaultComponents(ModifyDefaultComponentsEvent event) {
+        event.modify(NETWORK_MAGNET_UPGRADE.get(), builder -> builder.set(DataComponents.RARITY, Rarity.RARE));
+        event.modify(NETWORK_PICKUP_UPGRADE.get(), builder -> builder.set(DataComponents.RARITY, Rarity.RARE));
+        event.modify(NETWORK_DEPOSIT_UPGRADE.get(), builder -> builder.set(DataComponents.RARITY, Rarity.RARE));
+        event.modify(NETWORK_RESTOCK_UPGRADE.get(), builder -> builder.set(DataComponents.RARITY, Rarity.RARE));
+        event.modify(SUPER_VOID_UPGRADE.get(), builder -> builder.set(DataComponents.RARITY, Rarity.EPIC));
     }
 
     private static void registerContainers(RegisterEvent event) {

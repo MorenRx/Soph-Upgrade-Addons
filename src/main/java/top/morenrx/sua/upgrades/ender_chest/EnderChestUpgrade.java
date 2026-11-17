@@ -19,11 +19,13 @@ import net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.IBackpackWrapper;
 import net.p3pp3rf1y.sophisticatedbackpacks.client.gui.SBPTranslationHelper;
+import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
 import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryHandler;
 import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryProvider;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.*;
 import org.jetbrains.annotations.NotNull;
+import top.morenrx.sua.init.SUAConfig;
 import top.morenrx.sua.network.S2CEnderChestSyncMessage;
 import top.morenrx.sua.upgrades.base.ISUAItemConfig;
 
@@ -116,6 +118,7 @@ public class EnderChestUpgrade extends UpgradeItemBase<EnderChestUpgrade.Wrapper
     }
 
     private static ItemStack enderChestSlotStackGetter(Player player, String identifier, int slot) {
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return ItemStack.EMPTY;
         ItemStack stack = player.getEnderChestInventory().getItem(slot);
         if (!(stack.getItem() instanceof BackpackItem)) return ItemStack.EMPTY;
         if (player.level().isClientSide()) return stack;
@@ -132,6 +135,7 @@ public class EnderChestUpgrade extends UpgradeItemBase<EnderChestUpgrade.Wrapper
 
     public static void onEnderChestTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return;
         if (player.isSpectator() || player.isDeadOrDying()) return;
         PlayerEnderChestContainer enderChestInventory = player.getEnderChestInventory();
         for (int i = 0; i < enderChestInventory.getContainerSize(); i++) {
@@ -150,31 +154,50 @@ public class EnderChestUpgrade extends UpgradeItemBase<EnderChestUpgrade.Wrapper
     }
 
     public static void onPlayerJoin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return;
         if (event.getEntity() instanceof ServerPlayer player) {
             S2CEnderChestSyncMessage.sync(player);
         }
     }
 
     public static void onContainerClose(PlayerContainerEvent.Close event) {
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return;
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!(event.getContainer() instanceof ChestMenu menu)) return;
-        if (!(menu.getContainer() instanceof PlayerEnderChestContainer)) return;
-        S2CEnderChestSyncMessage.sync(player);
+        if (event.getContainer() instanceof ChestMenu menu && menu.getContainer() instanceof PlayerEnderChestContainer) {
+            S2CEnderChestSyncMessage.sync(player);
+            return;
+        }
+        if (event.getContainer() instanceof BackpackContainer && hasBackpackInEnderChest(player)) {
+            S2CEnderChestSyncMessage.sync(player);
+        }
+    }
+
+    private static boolean hasBackpackInEnderChest(ServerPlayer player) {
+        PlayerEnderChestContainer enderChestInventory = player.getEnderChestInventory();
+        for (int i = 0; i < enderChestInventory.getContainerSize(); i++) {
+            if (enderChestInventory.getItem(i).getItem() instanceof BackpackItem) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return;
         if (event.getEntity() instanceof ServerPlayer player) {
             S2CEnderChestSyncMessage.sync(player);
         }
     }
 
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return;
         if (event.getEntity() instanceof ServerPlayer player) {
             S2CEnderChestSyncMessage.sync(player);
         }
     }
 
     public static void onPlayerClone(PlayerEvent.Clone event) {
+        if (!SUAConfig.INSTANCE.endChestUpgrade.enable.get()) return;
         if (event.getEntity() instanceof ServerPlayer newPlayer) {
             S2CEnderChestSyncMessage.sync(newPlayer);
         }

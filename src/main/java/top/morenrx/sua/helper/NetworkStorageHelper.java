@@ -21,18 +21,6 @@ public class NetworkStorageHelper {
         return null;
     }
 
-    public static CompoundTag getOrCreateStorageTag(ItemStack stack, String storageName) {
-        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-        CompoundTag root = customData != null ? customData.copyTag() : new CompoundTag();
-        if (root.contains(storageName, Tag.TAG_COMPOUND)) {
-            return root.getCompound(storageName);
-        }
-        CompoundTag newSub = new CompoundTag();
-        root.put(storageName, newSub);
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
-        return newSub;
-    }
-
     public static void modifyStorageTag(ItemStack stack, String storageName, Consumer<CompoundTag> modifier) {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
             CompoundTag sub = root.contains(storageName, Tag.TAG_COMPOUND) ? root.getCompound(storageName) : new CompoundTag();

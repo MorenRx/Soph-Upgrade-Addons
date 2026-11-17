@@ -5,6 +5,7 @@ import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IInWorldGridNodeHost;
+import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
@@ -14,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import org.jetbrains.annotations.Nullable;
 import top.morenrx.sua.data.NetworkLocation;
@@ -46,26 +48,37 @@ public class AENetworkStorage implements INetworkStorage {
 
     @Override
     public ItemStack insert(IStorageWrapper storageWrapper, ItemStack upgradeStack, ServerLevel serverLevel, Player player, ItemStack toInsert, boolean simulate, @Nullable NetworkLocation location) {
+        if (toInsert.isEmpty()) return ItemStack.EMPTY;
         BlockEntity blockEntity = location != null ? location.getBlockEntity(serverLevel) : getTargetBlockEntity(upgradeStack, serverLevel);
         if (blockEntity == null) return toInsert;
 
         IInWorldGridNodeHost host = getNodeHost(blockEntity);
         if (host == null) return toInsert;
 
-        IGridNode gridNode = host.getGridNode(Direction.UP);
+        IGridNode gridNode = findGridNode(host);
         if (gridNode == null) return toInsert;
 
         IGrid grid = gridNode.getGrid();
-        if (grid == null) return toInsert;
+        if (grid == null || !grid.getEnergyService().isNetworkPowered()) return toInsert;
+
+        AEItemKey itemKey = AEItemKey.of(toInsert);
+        if (itemKey == null) return toInsert;
 
         MEStorage inventory = grid.getStorageService().getInventory();
-        long amount = inventory.insert(AEItemKey.of(toInsert), toInsert.getCount(), simulate ? Actionable.SIMULATE : Actionable.MODULATE, IActionSource.ofPlayer(player));
+        long amount = inventory.insert(itemKey, toInsert.getCount(), simulate ? Actionable.SIMULATE : Actionable.MODULATE, getActionSource(player, host, blockEntity));
         if (amount == toInsert.getCount()) return ItemStack.EMPTY;
         if (amount == 0) return toInsert;
 
         ItemStack copy = toInsert.copy();
         copy.setCount(copy.getCount() - (int) amount);
         return copy;
+    }
+
+    private static IActionSource getActionSource(@Nullable Player player, @Nullable IInWorldGridNodeHost host, @Nullable BlockEntity blockEntity) {
+        if (player != null && !(player instanceof FakePlayer)) return IActionSource.ofPlayer(player);
+        if (host instanceof IActionHost actionHost) return IActionSource.ofMachine(actionHost);
+        if (blockEntity instanceof IActionHost actionHost) return IActionSource.ofMachine(actionHost);
+        return IActionSource.empty();
     }
 
     public static @Nullable IGridNode findGridNode(IInWorldGridNodeHost host) {
@@ -88,11 +101,15 @@ public class AENetworkStorage implements INetworkStorage {
         if (gridNode == null) return null;
 
         IGrid grid = gridNode.getGrid();
-        if (grid == null) return null;
+        if (grid == null || !grid.getEnergyService().isNetworkPowered()) return null;
         MEStorage inventory = grid.getStorageService().getInventory();
 
         return (stack, player, simulate) -> {
-            long amount = inventory.insert(AEItemKey.of(stack), stack.getCount(), simulate ? Actionable.SIMULATE : Actionable.MODULATE, IActionSource.ofPlayer(player));
+            if (stack.isEmpty()) return ItemStack.EMPTY;
+            if (!grid.getEnergyService().isNetworkPowered()) return stack;
+            AEItemKey itemKey = AEItemKey.of(stack);
+            if (itemKey == null) return stack;
+            long amount = inventory.insert(itemKey, stack.getCount(), simulate ? Actionable.SIMULATE : Actionable.MODULATE, getActionSource(player, host, blockEntity));
             if (amount == stack.getCount()) return ItemStack.EMPTY;
             if (amount == 0) return stack;
 
@@ -112,11 +129,14 @@ public class AENetworkStorage implements INetworkStorage {
         if (gridNode == null) return null;
 
         IGrid grid = gridNode.getGrid();
-        if (grid == null) return null;
+        if (grid == null || !grid.getEnergyService().isNetworkPowered()) return null;
         MEStorage inventory = grid.getStorageService().getInventory();
 
         return (filterStack, maxAmount, player, simulate) -> {
-            long extracted = inventory.extract(AEItemKey.of(filterStack), maxAmount, simulate ? Actionable.SIMULATE : Actionable.MODULATE, IActionSource.ofPlayer(player));
+            if (filterStack.isEmpty() || maxAmount <= 0 || !grid.getEnergyService().isNetworkPowered()) return ItemStack.EMPTY;
+            AEItemKey itemKey = AEItemKey.of(filterStack);
+            if (itemKey == null) return ItemStack.EMPTY;
+            long extracted = inventory.extract(itemKey, maxAmount, simulate ? Actionable.SIMULATE : Actionable.MODULATE, getActionSource(player, host, blockEntity));
             if (extracted <= 0) return ItemStack.EMPTY;
             ItemStack copy = filterStack.copy();
             copy.setCount((int) extracted);
@@ -134,7 +154,7 @@ public class AENetworkStorage implements INetworkStorage {
         if (gridNode == null) return;
 
         IGrid grid = gridNode.getGrid();
-        if (grid == null) return;
+        if (grid == null || !grid.getEnergyService().isNetworkPowered()) return;
 
         MEStorage inventory = grid.getStorageService().getInventory();
         KeyCounter counter = inventory.getAvailableStacks();

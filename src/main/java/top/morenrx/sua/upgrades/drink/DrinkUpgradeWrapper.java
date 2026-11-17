@@ -1,11 +1,10 @@
 package top.morenrx.sua.upgrades.drink;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
@@ -45,10 +44,10 @@ public class DrinkUpgradeWrapper extends UpgradeWrapperBase<DrinkUpgradeWrapper,
 
     @Override
     public void tick(@Nullable Entity entity, @NotNull Level level, @NotNull BlockPos pos) {
-        if (isInCooldown(level)) return;
+        if (!upgradeItem.isEnable() || level.isClientSide() || isInCooldown(level) || (entity != null && !(entity instanceof Player))) return;
 
         boolean thirstPlayer = false;
-        if (!(entity instanceof Player)) {
+        if (entity == null) {
             AtomicBoolean stillThirstPlayer = new AtomicBoolean(false);
             level.getEntities(EntityType.PLAYER, new AABB(pos).inflate(RANGE), p -> true)
                     .forEach(p -> stillThirstPlayer.set(stillThirstPlayer.get() || drinkPlayerAndGetThirst(p, level)));
@@ -87,35 +86,28 @@ public class DrinkUpgradeWrapper extends UpgradeWrapperBase<DrinkUpgradeWrapper,
         if (!filterLogic.matchesFilter(stack)) return false;
         if (!(isThirstEnoughForDrink(thirstLevel, stack, compat) || shouldDrinkForHurt() && thirstLevel > 0 && isHurt))
             return false;
-
-        ItemStack mainHandItem = player.getMainHandItem();
-        player.getInventory().items.set(player.getInventory().selected, stack);
+        FoodProperties foodProperties = stack.getFoodProperties(player);
+        if (foodProperties != null && foodProperties.nutrition() > 0 && !player.canEat(foodProperties.canAlwaysEat()))
+            return false;
 
         ItemStack singleItemCopy = stack.copy();
         singleItemCopy.setCount(1);
         ItemStack drinkItem = singleItemCopy.copy();
         int thirstBefore = compat.getPlayerThirst(player, 20);
 
-        InteractionResult useResult = singleItemCopy.use(level, player, InteractionHand.MAIN_HAND).getResult();
-        if (useResult == InteractionResult.CONSUME || useResult == InteractionResult.SUCCESS) {
-            stack.shrink(1);
-            inventory.setStackInSlot(slot, stack);
+        stack.shrink(1);
+        inventory.setStackInSlot(slot, stack);
 
-            ItemStack resultItem = EventHooks.onItemUseFinish(player, singleItemCopy.copy(), 0, singleItemCopy.getItem().finishUsingItem(singleItemCopy, level, player));
-            compat.onDrink(player, drinkItem, thirstBefore);
-            if (!resultItem.isEmpty()) {
-                ItemStack insertResult = inventory.insertItem(resultItem, false);
-                if (!insertResult.isEmpty()) {
-                    CapabilityHelper.runOnCapability(player, Capabilities.ItemHandler.ENTITY, null,
-                            playerInventory -> InventoryHelper.insertOrDropItem(player, insertResult, playerInventory));
-                }
+        ItemStack resultItem = EventHooks.onItemUseFinish(player, singleItemCopy.copy(), 0, singleItemCopy.getItem().finishUsingItem(singleItemCopy, level, player));
+        compat.onDrink(player, drinkItem, thirstBefore);
+        if (!resultItem.isEmpty()) {
+            ItemStack insertResult = inventory.insertItem(resultItem, false);
+            if (!insertResult.isEmpty()) {
+                CapabilityHelper.runOnCapability(player, Capabilities.ItemHandler.ENTITY, null,
+                        playerInventory -> InventoryHelper.insertOrDropItem(player, insertResult, playerInventory));
             }
-
-            player.getInventory().items.set(player.getInventory().selected, mainHandItem);
-            return true;
         }
-        player.getInventory().items.set(player.getInventory().selected, mainHandItem);
-        return false;
+        return true;
     }
 
     private boolean isDrink(ItemStack stack, IThirstCompat compat) {

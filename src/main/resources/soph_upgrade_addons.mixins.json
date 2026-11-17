@@ -4,11 +4,11 @@
   "package": "top.morenrx.sua.mixin",
   "compatibilityLevel": "JAVA_21",
   "plugin": "top.morenrx.sua.mixin.SUAMixinPlugin",
-  "refmap": "soph_upgrade_addons.refmap.json",
   "mixins": [
     "common.sophisticatedbackpacks.MixinInventoryInteractionHelper",
     "common.sophisticatedbackpacks.MixinStorageUpgradeSlot",
     "common.sophisticatedcore.MagnetUpgradeWrapperAccessor",
+    "common.sophisticatedcore.UpgradeHandlerAccessor",
     "common.tomstorage.MixinStorageTerminalBlockEntity"
   ],
   "client": [

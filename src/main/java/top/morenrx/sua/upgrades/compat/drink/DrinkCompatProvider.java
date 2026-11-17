@@ -23,7 +23,7 @@ public class DrinkCompatProvider {
     }
 
     private DrinkCompatProvider() {
-        if (SUACompat.THIRST.getAsBoolean()) {
+        if (SUACompat.THIRST.getAsBoolean() || SUACompat.THIRST_WAS_TAKEN.getAsBoolean()) {
             if (isThirstWasReclaimed()) {
                 this.compats.put(Data.THIRST_WAS_RECLAIMED, new MlusThirstCompat());
             } else {

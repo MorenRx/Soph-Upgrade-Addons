@@ -42,6 +42,7 @@ public class SalvagingUpgradeTab extends UpgradeSettingsTab<SalvagingUpgradeCont
     public static class Advanced extends SalvagingUpgradeTab {
         public Advanced(SalvagingUpgradeContainer upgradeContainer, Position position, StorageScreenBase<?> screen, int slotsPerRow) {
             super(upgradeContainer, position, screen, SBPTranslationHelper.INSTANCE.translUpgrade("advanced_salvaging"), SBPTranslationHelper.INSTANCE.translUpgradeTooltip("advanced_salvaging"));
+            SalvagingClientHelper.refreshRarities();
             addHideableChild(new ToggleButton<>(new Position(x + 3, y + 24), ButtonDefinitions.WORK_IN_GUI,
                     button -> getContainer().setWorkInGUI(!getContainer().shouldWorkInGUI()),
                     getContainer()::shouldWorkInGUI));

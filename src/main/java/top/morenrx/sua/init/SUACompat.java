@@ -18,6 +18,6 @@ public class SUACompat {
     public static final BooleanSupplier LEGENDARY_SURVIVAL = isModLoaded("legendarysurvivaloverhaul");
 
     private static BooleanSupplier isModLoaded(String modId) {
-        return () -> ModList.get() != null ? ModList.get().isLoaded(modId) : LoadingModList.get().getModFileById(modId) != null;
+        return () -> ModList.get() != null ? ModList.get().isLoaded(modId) : (LoadingModList.get() != null && LoadingModList.get().getModFileById(modId) != null);
     }
 }

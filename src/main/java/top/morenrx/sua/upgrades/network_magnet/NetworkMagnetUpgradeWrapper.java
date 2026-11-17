@@ -2,6 +2,7 @@ package top.morenrx.sua.upgrades.network_magnet;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -35,31 +36,39 @@ import top.morenrx.sua.helper.SalvagingHelper;
 import top.morenrx.sua.init.SUADataComponents;
 import top.morenrx.sua.mixin.common.sophisticatedcore.MagnetUpgradeWrapperAccessor;
 import top.morenrx.sua.upgrades.compat.network.INetworkStorage;
+import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
 import top.morenrx.sua.upgrades.salvaging.SalvagingUpgradeWrapper;
 import top.morenrx.sua.util.SUAUtils;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 @EventBusSubscriber(modid = SophUpgradeAddons.MODID)
 public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagnetUpgradeWrapper, NetworkMagnetUpgrade>
         implements IContentsFilteredUpgrade, ITickableUpgrade, IPickupResponseUpgrade {
     private static final int COOLDOWN_TICKS = 10;
-    private static long nextTickTime = Long.MIN_VALUE;
+    private static final Map<ResourceKey<Level>, Long> NEXT_TICK_TIMES = new ConcurrentHashMap<>();
 
     @SubscribeEvent
-    public static void globalPostTick(LevelTickEvent.Pre event) {
+    public static void globalPostTick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide())
             return;
 
+        ResourceKey<Level> dim = event.getLevel().dimension();
         long gameTime = event.getLevel().getGameTime();
-        if (gameTime > nextTickTime)
-            nextTickTime = gameTime + COOLDOWN_TICKS;
+        long nextTick = NEXT_TICK_TIMES.getOrDefault(dim, Long.MIN_VALUE);
+        if (gameTime > nextTick)
+            NEXT_TICK_TIMES.put(dim, gameTime + COOLDOWN_TICKS);
     }
 
     @SubscribeEvent
     public static void onWorldUnload(LevelEvent.Unload evt) {
-        nextTickTime = Long.MIN_VALUE;
+        if (evt.getLevel() instanceof Level level && !level.isClientSide()) {
+            NEXT_TICK_TIMES.remove(level.dimension());
+        }
     }
 
     private static final int FULL_COOLDOWN_TICKS = 40;
@@ -77,7 +86,7 @@ public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagne
         if (!(entity instanceof Player))
             return super.isInCooldown(level);
 
-        return nextTickTime > level.getGameTime();
+        return NEXT_TICK_TIMES.getOrDefault(level.dimension(), Long.MIN_VALUE) > level.getGameTime();
     }
 
     @Override
@@ -93,21 +102,32 @@ public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagne
 
     @Override
     public @NotNull ItemStack pickup(@NotNull Level world, @NotNull ItemStack stack, boolean simulate) {
-        if (!shouldPickupItems() || !filterLogic.matchesFilter(stack) || !(world instanceof ServerLevel level))
+        if (!upgradeItem.isEnable() || !shouldPickupItems() || !filterLogic.matchesFilter(stack) || !(world instanceof ServerLevel level))
             return stack;
 
-        if (playerCache == null)
+        if (playerCache == null || playerCache.isRemoved()) {
             playerCache = SUAUtils.Backpack.getBackpackOwner(level, storageWrapper.getContentsUuid().orElse(null));
+            if (playerCache instanceof FakePlayer) {
+                playerCache = null;
+            }
+        }
 
         NetworkLocation location = getNetworkLocation();
         INetworkStorage storage = location.storage();
         if (storage == null || !location.hasBinding())
             return stack;
 
-        SalvagingUpgradeWrapper wrapper;
-        if (!simulate && (wrapper = SalvagingHelper.shouldSalvaging(storageWrapper, stack)) != null) {
-            int consumeCount = wrapper.trySalvagingAndInsertItem(stack, (tempStack, tempSimulate) ->
-                    storage.insert(storageWrapper, upgrade, level, playerCache, tempStack, tempSimulate, location));
+        SalvagingUpgradeWrapper wrapper = SalvagingHelper.shouldSalvaging(storageWrapper, stack);
+        if (wrapper != null) {
+            if (playerCache != null) {
+                wrapper.ensureLocation(level, playerCache.blockPosition());
+            }
+            BiFunction<ItemStack, Boolean, ItemStack> inserter = (tempStack, tempSimulate) ->
+                    storage.insert(storageWrapper, upgrade, level, playerCache, tempStack, tempSimulate, location);
+            if (simulate) {
+                return wrapper.canSalvageInto(stack, inserter) ? ItemStack.EMPTY : stack;
+            }
+            int consumeCount = wrapper.trySalvagingAndInsertItem(stack, inserter);
             if (consumeCount <= 0)
                 return stack;
             if (consumeCount == stack.getCount())
@@ -118,15 +138,20 @@ public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagne
             return copy;
         }
 
-        if (shouldEnableVoid() && SUAUtils.Backpack.shouldDestroy(storageWrapper, stack))
+        boolean isExternalNetwork = !NetworkStorageProvider.Data.BACKPACK.equals(location.storageType());
+        if (isExternalNetwork && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyAlways(storageWrapper, stack))
             return ItemStack.EMPTY;
 
-        return storage.insert(storageWrapper, upgrade, level, playerCache, stack, simulate, location);
+        ItemStack remaining = storage.insert(storageWrapper, upgrade, level, playerCache, stack, simulate, location);
+        if (isExternalNetwork && !remaining.isEmpty() && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyOverflow(storageWrapper, remaining))
+            return ItemStack.EMPTY;
+
+        return remaining;
     }
 
     @Override
     public void tick(@Nullable Entity entity, @NotNull Level world, @NotNull BlockPos pos) {
-        if (isInCooldown(world, entity)) return;
+        if (!upgradeItem.isEnable() || isInCooldown(world, entity)) return;
 
         if (world instanceof ServerLevel level) {
             if (this.playerCache != entity && entity instanceof Player player && !(player instanceof FakePlayer)) {
@@ -248,6 +273,7 @@ public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagne
 
         SalvagingUpgradeWrapper wrapper;
         if ((wrapper = SalvagingHelper.shouldSalvaging(storageWrapper, stack)) != null) {
+            wrapper.ensureLocation(level, itemEntity.blockPosition());
             int consumeCount = wrapper.trySalvagingAndInsertItem(stack, (tempStack, tempSimulate) ->
                     storage.insert(storageWrapper, upgrade, level, playerCache, tempStack, tempSimulate, location));
             if (consumeCount <= 0)
@@ -265,7 +291,8 @@ public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagne
             return true;
         }
 
-        if (shouldEnableVoid() && SUAUtils.Backpack.shouldDestroy(storageWrapper, stack)) {
+        boolean isExternalNetwork = !NetworkStorageProvider.Data.BACKPACK.equals(location.storageType());
+        if (isExternalNetwork && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyAlways(storageWrapper, stack)) {
             itemEntity.setItem(ItemStack.EMPTY);
             if (playerCache != null && !(playerCache instanceof FakePlayer)) {
                 playerCache.awardStat(Stats.ITEM_PICKED_UP.get(stack.getItem()), originalCount);
@@ -274,9 +301,15 @@ public class NetworkMagnetUpgradeWrapper extends UpgradeWrapperBase<NetworkMagne
         }
 
         ItemStack remainingStack = storage.insert(storageWrapper, upgrade, level, playerCache, stack, true, location);
-        if (remainingStack.getCount() >= originalCount)
+        if (remainingStack.getCount() < originalCount) {
+            remainingStack = storage.insert(storageWrapper, upgrade, level, playerCache, stack, false, location);
+        } else if (!(isExternalNetwork && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyOverflow(storageWrapper, stack))) {
             return false;
-        remainingStack = storage.insert(storageWrapper, upgrade, level, playerCache, stack, false, location);
+        }
+
+        if (isExternalNetwork && !remainingStack.isEmpty() && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyOverflow(storageWrapper, remainingStack)) {
+            remainingStack = ItemStack.EMPTY;
+        }
 
         itemEntity.setItem(remainingStack);
         if (playerCache != null && !(playerCache instanceof FakePlayer)) {

@@ -21,7 +21,9 @@ public class MixinKeybindHandler {
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/p3pp3rf1y/sophisticatedcore/util/CapabilityHelper;getFromItemHandler(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Ljava/util/function/Function;Ljava/lang/Object;)Ljava/lang/Object;"
-            )
+            ),
+            require = 0,
+            expect = 0
     )
     private static Object redirectGetFromItemHandler(Level level, BlockPos pos, Function<IItemHandler, Object> get, Object defaultValue) {
         if (Boolean.TRUE.equals(CapabilityHelper.getFromItemHandler(level, pos, get, defaultValue)))

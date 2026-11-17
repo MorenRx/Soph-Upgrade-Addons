@@ -16,6 +16,7 @@ import net.p3pp3rf1y.sophisticatedcore.upgrades.ITickableUpgrade;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeWrapperBase;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import top.morenrx.sua.init.SUACompat;
 
 import java.util.function.Consumer;
 
@@ -28,23 +29,26 @@ public class PotionCharmUpgradeWrapper extends UpgradeWrapperBase<PotionCharmUpg
         if (upgrade.has(DataComponents.CONTAINER)) {
             upgrade.set(ModCoreDataComponents.LENIENT_CONTAINER, upgrade.get(DataComponents.CONTAINER));
             upgrade.remove(DataComponents.CONTAINER);
+            save();
         }
 
         this.inventory = new StatefulComponentItemHandler(upgrade, ModCoreDataComponents.LENIENT_CONTAINER.get(), upgradeItem.getCharmSlotCount()) {
             @Override
             protected void onContentsChanged(int slot, ItemStack oldStack, ItemStack newStack) {
                 super.onContentsChanged(slot, oldStack, newStack);
-                ItemStack stack = getStackInSlot(slot);
-                if (!stack.isEmpty() && !Boolean.TRUE.equals(stack.get(Components.CHARM_ENABLED))) {
-                    stack.set(Components.CHARM_ENABLED, true);
-                    parent.set(component, ItemContainerContents.fromItems(stacks));
+                if (SUACompat.APOTHEOSIS.getAsBoolean()) {
+                    ItemStack stack = getStackInSlot(slot);
+                    if (!stack.isEmpty() && !Boolean.TRUE.equals(stack.get(Components.CHARM_ENABLED))) {
+                        stack.set(Components.CHARM_ENABLED, true);
+                        parent.set(component, ItemContainerContents.fromItems(stacks));
+                    }
                 }
                 save();
             }
 
             @Override
             public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-                return stack.isEmpty() || PotionCharmItem.hasEffect(stack);
+                return stack.isEmpty() || (SUACompat.APOTHEOSIS.getAsBoolean() && stack.getItem() instanceof PotionCharmItem && PotionCharmItem.hasEffect(stack));
             }
         };
     }
@@ -56,12 +60,19 @@ public class PotionCharmUpgradeWrapper extends UpgradeWrapperBase<PotionCharmUpg
 
     @Override
     public void tick(@Nullable Entity entity, @NotNull Level level, @NotNull BlockPos pos) {
-        if (level.isClientSide() || !(entity instanceof ServerPlayer player)) return;
+        if (level.isClientSide() || !upgradeItem.isEnable() || !(entity instanceof ServerPlayer player)) return;
         if (player.tickCount % COOLDOWN_TICKS != 0) return;
         for (int i = 0; i < inventory.getSlots(); i++) {
             ItemStack stack = inventory.getStackInSlot(i);
-            if (stack.isEmpty()) continue;
-            stack.inventoryTick(level, player, -1, false);
+            if (stack.isEmpty() || !(stack.getItem() instanceof PotionCharmItem) || !PotionCharmItem.hasEffect(stack)) continue;
+            ItemStack copy = stack.copy();
+            if (!Boolean.TRUE.equals(copy.get(Components.CHARM_ENABLED))) {
+                copy.set(Components.CHARM_ENABLED, true);
+            }
+            copy.inventoryTick(level, player, -1, false);
+            if (!ItemStack.matches(stack, copy)) {
+                inventory.setStackInSlot(i, copy.isEmpty() ? ItemStack.EMPTY : copy);
+            }
         }
     }
 

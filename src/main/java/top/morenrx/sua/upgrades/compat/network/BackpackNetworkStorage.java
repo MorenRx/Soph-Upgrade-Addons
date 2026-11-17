@@ -36,6 +36,11 @@ public class BackpackNetworkStorage implements INetworkStorage {
     }
 
     @Override
+    public NetworkLocation resolveLocation(String type, ItemStack upgradeStack) {
+        return new NetworkLocation(type, this, true, null, null, -1);
+    }
+
+    @Override
     public void appendTooltip(ItemStack upgradeStack, List<Component> tooltip) {
     }
 

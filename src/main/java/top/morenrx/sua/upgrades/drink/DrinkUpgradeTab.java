@@ -14,16 +14,16 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.UV;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.FilterLogic;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.FilterLogicContainer;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.FilterLogicControl;
-import top.morenrx.sua.util.SUAUtils;
+import top.morenrx.sua.helper.client.SUAGuiHelper;
 
 import java.util.Map;
 
 public class DrinkUpgradeTab extends UpgradeSettingsTab<DrinkUpgradeContainer> {
     private static final ButtonDefinition.Toggle<Integer> THIRST_LEVEL = ButtonDefinitions.createToggleButtonDefinition(
             Map.of(
-                    DrinkUpgrade.Data.THIRST_LEVEL_ANY, SUAUtils.Gui.getButtonStateData(new UV(64, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("thirst_level_any"), Dimension.SQUARE_16, new Position(1, 1)),
-                    DrinkUpgrade.Data.THIRST_LEVEL_HALF, SUAUtils.Gui.getButtonStateData(new UV(48, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("thirst_level_half"), Dimension.SQUARE_16, new Position(1, 1)),
-                    DrinkUpgrade.Data.THIRST_LEVEL_FULL, SUAUtils.Gui.getButtonStateData(new UV(32, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("thirst_level_full"), Dimension.SQUARE_16, new Position(1, 1))
+                    DrinkUpgrade.Data.THIRST_LEVEL_ANY, SUAGuiHelper.getButtonStateData(new UV(64, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("thirst_level_any"), Dimension.SQUARE_16, new Position(1, 1)),
+                    DrinkUpgrade.Data.THIRST_LEVEL_HALF, SUAGuiHelper.getButtonStateData(new UV(48, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("thirst_level_half"), Dimension.SQUARE_16, new Position(1, 1)),
+                    DrinkUpgrade.Data.THIRST_LEVEL_FULL, SUAGuiHelper.getButtonStateData(new UV(32, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("thirst_level_full"), Dimension.SQUARE_16, new Position(1, 1))
             ));
     private static final int THIRST_LEVEL_SIZE = THIRST_LEVEL.getStateData().size();
 
@@ -34,10 +34,10 @@ public class DrinkUpgradeTab extends UpgradeSettingsTab<DrinkUpgradeContainer> {
             ));
     private static final ButtonDefinition.Toggle<Integer> PURITY = ButtonDefinitions.createToggleButtonDefinition(
             Map.of(
-                    DrinkUpgrade.Data.PURITY_DIRTY, SUAUtils.Gui.getButtonStateData(new UV(128, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_dirty"), Dimension.SQUARE_16, new Position(1, 1)),
-                    DrinkUpgrade.Data.PURITY_SLIGHTLY_DIRTY, SUAUtils.Gui.getButtonStateData(new UV(112, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_slightly_dirst"), Dimension.SQUARE_16, new Position(1, 1)),
-                    DrinkUpgrade.Data.PURITY_ACCEPTABLE, SUAUtils.Gui.getButtonStateData(new UV(96, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_acceptable"), Dimension.SQUARE_16, new Position(1, 1)),
-                    DrinkUpgrade.Data.PURITY_PURIFIED, SUAUtils.Gui.getButtonStateData(new UV(80, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_purified"), Dimension.SQUARE_16, new Position(1, 1))
+                    DrinkUpgrade.Data.PURITY_DIRTY, SUAGuiHelper.getButtonStateData(new UV(128, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_dirty"), Dimension.SQUARE_16, new Position(1, 1)),
+                    DrinkUpgrade.Data.PURITY_SLIGHTLY_DIRTY, SUAGuiHelper.getButtonStateData(new UV(112, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_slightly_dirst"), Dimension.SQUARE_16, new Position(1, 1)),
+                    DrinkUpgrade.Data.PURITY_ACCEPTABLE, SUAGuiHelper.getButtonStateData(new UV(96, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_acceptable"), Dimension.SQUARE_16, new Position(1, 1)),
+                    DrinkUpgrade.Data.PURITY_PURIFIED, SUAGuiHelper.getButtonStateData(new UV(80, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("purity_purified"), Dimension.SQUARE_16, new Position(1, 1))
             ));
     private static final int PURITY_SIZE = PURITY.getStateData().size();
 

@@ -13,7 +13,7 @@ import net.p3pp3rf1y.sophisticatedcore.upgrades.ContentsFilterControl;
 import net.p3pp3rf1y.sophisticatedcore.upgrades.ContentsFilterType;
 import top.morenrx.sua.helper.client.NetworkStorageClientHelper;
 import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
-import top.morenrx.sua.util.SUAUtils;
+import top.morenrx.sua.helper.client.SUAGuiHelper;
 
 public class NetworkMagnetUpgradeTab extends UpgradeSettingsTab<NetworkMagnetUpgradeContainer> {
     private static final ButtonDefinition.Toggle<Boolean> PICKUP_ITEMS = ButtonDefinitions.createToggleButtonDefinition(
@@ -30,8 +30,8 @@ public class NetworkMagnetUpgradeTab extends UpgradeSettingsTab<NetworkMagnetUpg
 
     private static final ButtonDefinition.Toggle<Boolean> ENABLE_VOID = ButtonDefinitions.createToggleButtonDefinition(
             ButtonDefinitions.getBooleanStateData(
-                    SUAUtils.Gui.getButtonStateData(new UV(0, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("enable_void"), Dimension.SQUARE_16, new Position(1, 1)),
-                    SUAUtils.Gui.getButtonStateData(new UV(16, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("do_not_enable_void"), Dimension.SQUARE_16, new Position(1, 1))
+                    SUAGuiHelper.getButtonStateData(new UV(0, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("enable_void"), Dimension.SQUARE_16, new Position(1, 1)),
+                    SUAGuiHelper.getButtonStateData(new UV(16, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("do_not_enable_void"), Dimension.SQUARE_16, new Position(1, 1))
             ));
 
     protected ContentsFilterControl filterLogicControl;

@@ -17,9 +17,11 @@ import top.morenrx.sua.data.NetworkLocation;
 import top.morenrx.sua.helper.SalvagingHelper;
 import top.morenrx.sua.init.SUADataComponents;
 import top.morenrx.sua.upgrades.compat.network.INetworkStorage;
+import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
 import top.morenrx.sua.upgrades.salvaging.SalvagingUpgradeWrapper;
 import top.morenrx.sua.util.SUAUtils;
 
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 public class NetworkPickupUpgradeWrapper extends UpgradeWrapperBase<NetworkPickupUpgradeWrapper, NetworkPickupUpgrade>
@@ -47,7 +49,7 @@ public class NetworkPickupUpgradeWrapper extends UpgradeWrapperBase<NetworkPicku
 
     @Override
     public @NotNull ItemStack pickup(@NotNull Level world, @NotNull ItemStack stack, boolean simulate) {
-        if (!filterLogic.matchesFilter(stack))
+        if (!upgradeItem.isEnable() || !filterLogic.matchesFilter(stack))
             return stack;
         if (!(world instanceof ServerLevel level))
             return stack;
@@ -64,10 +66,17 @@ public class NetworkPickupUpgradeWrapper extends UpgradeWrapperBase<NetworkPicku
         if (storage == null || !location.hasBinding())
             return stack;
 
-        SalvagingUpgradeWrapper wrapper;
-        if (!simulate && (wrapper = SalvagingHelper.shouldSalvaging(storageWrapper, stack)) != null) {
-            int consumeCount = wrapper.trySalvagingAndInsertItem(stack, (tempStack, tempSimulate) ->
-                    storage.insert(storageWrapper, upgrade, level, playerCache, tempStack, tempSimulate, location));
+        SalvagingUpgradeWrapper wrapper = SalvagingHelper.shouldSalvaging(storageWrapper, stack);
+        if (wrapper != null) {
+            if (playerCache != null) {
+                wrapper.ensureLocation(level, playerCache.blockPosition());
+            }
+            BiFunction<ItemStack, Boolean, ItemStack> inserter = (tempStack, tempSimulate) ->
+                    storage.insert(storageWrapper, upgrade, level, playerCache, tempStack, tempSimulate, location);
+            if (simulate) {
+                return wrapper.canSalvageInto(stack, inserter) ? ItemStack.EMPTY : stack;
+            }
+            int consumeCount = wrapper.trySalvagingAndInsertItem(stack, inserter);
             if (consumeCount <= 0)
                 return stack;
             if (consumeCount == stack.getCount())
@@ -78,10 +87,15 @@ public class NetworkPickupUpgradeWrapper extends UpgradeWrapperBase<NetworkPicku
             return copy;
         }
 
-        if (shouldEnableVoid() && SUAUtils.Backpack.shouldDestroy(storageWrapper, stack))
+        boolean isExternalNetwork = !NetworkStorageProvider.Data.BACKPACK.equals(location.storageType());
+        if (isExternalNetwork && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyAlways(storageWrapper, stack))
             return ItemStack.EMPTY;
 
-        return storage.insert(storageWrapper, upgrade, level, playerCache, stack, simulate, location);
+        ItemStack remaining = storage.insert(storageWrapper, upgrade, level, playerCache, stack, simulate, location);
+        if (isExternalNetwork && !remaining.isEmpty() && shouldEnableVoid() && SUAUtils.Backpack.shouldDestroyOverflow(storageWrapper, remaining))
+            return ItemStack.EMPTY;
+
+        return remaining;
     }
 
     public void setEnableVoid(boolean enableVoid) {

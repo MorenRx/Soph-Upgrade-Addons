@@ -10,7 +10,6 @@ import net.p3pp3rf1y.sophisticatedbackpacks.upgrades.deposit.DepositUpgradeWrapp
 import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeType;
 import org.jetbrains.annotations.NotNull;
 import top.morenrx.sua.upgrades.base.ISUAItemConfig;
-import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -27,7 +26,7 @@ public class NetworkDepositUpgrade extends DepositUpgradeItem implements ISUAIte
 
     @Override
     public boolean isEnable() {
-        return enable.getAsBoolean() && NetworkStorageProvider.get().hasExternalStorages();
+        return enable.getAsBoolean();
     }
 
     @Override
