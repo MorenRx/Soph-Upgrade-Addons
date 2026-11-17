@@ -10,7 +10,6 @@ import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.Position;
 import net.p3pp3rf1y.sophisticatedcore.client.gui.utils.UV;
 import top.morenrx.sua.init.SUACompat;
 import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
-import top.morenrx.sua.util.SUAUtils;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,25 +30,25 @@ public class NetworkStorageClientHelper {
             if (SUACompat.REFINED_STORAGE.getAsBoolean()) {
                 BUTTON_STATES.put(
                         NetworkStorageProvider.Data.RS,
-                        SUAUtils.Gui.getButtonStateData(new UV(144, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_rs"), Dimension.SQUARE_16, new Position(1, 1))
+                        SUAGuiHelper.getButtonStateData(new UV(144, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_rs"), Dimension.SQUARE_16, new Position(1, 1))
                 );
             }
             if (SUACompat.APPLIED_ENERGISTICS.getAsBoolean()) {
                 BUTTON_STATES.put(
                         NetworkStorageProvider.Data.AE,
-                        SUAUtils.Gui.getButtonStateData(new UV(160, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_ae"), Dimension.SQUARE_16, new Position(1, 1))
+                        SUAGuiHelper.getButtonStateData(new UV(160, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_ae"), Dimension.SQUARE_16, new Position(1, 1))
                 );
             }
             if (SUACompat.TOMS_STORAGE.getAsBoolean()) {
                 BUTTON_STATES.put(
                         NetworkStorageProvider.Data.TOM,
-                        SUAUtils.Gui.getButtonStateData(new UV(176, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_tom"), Dimension.SQUARE_16, new Position(1, 1))
+                        SUAGuiHelper.getButtonStateData(new UV(176, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_tom"), Dimension.SQUARE_16, new Position(1, 1))
                 );
             }
             if (SUACompat.BEYOND_DIMENSIONS.getAsBoolean()) {
                 BUTTON_STATES.put(
                         NetworkStorageProvider.Data.BD,
-                        SUAUtils.Gui.getButtonStateData(new UV(192, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_bd"), Dimension.SQUARE_16, new Position(1, 1))
+                        SUAGuiHelper.getButtonStateData(new UV(192, 0), SBPTranslationHelper.INSTANCE.translUpgradeButton("use_bd"), Dimension.SQUARE_16, new Position(1, 1))
                 );
             }
         }

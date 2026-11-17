@@ -9,6 +9,7 @@
     "common.sophisticatedbackpacks.MixinInventoryInteractionHelper",
     "common.sophisticatedbackpacks.MixinStorageUpgradeSlot",
     "common.sophisticatedcore.MagnetUpgradeWrapperAccessor",
+    "common.sophisticatedcore.UpgradeHandlerAccessor",
     "common.tomstorage.MixinStorageTerminalBlockEntity"
   ],
   "client": [

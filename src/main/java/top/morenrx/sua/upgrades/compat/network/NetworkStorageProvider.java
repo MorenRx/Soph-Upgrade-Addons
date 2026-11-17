@@ -107,6 +107,15 @@ public class NetworkStorageProvider {
         }
     }
 
+    public boolean hasAnyExternalBinding(ItemStack upgradeStack) {
+        for (Map.Entry<String, INetworkStorage> entry : this.storages.entrySet()) {
+            if (!Data.BACKPACK.equals(entry.getKey()) && entry.getValue().hasBinding(upgradeStack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void appendTooltips(ItemStack upgradeStack, List<Component> tooltip) {
         for (INetworkStorage storage : this.storages.values()) {
             storage.appendTooltip(upgradeStack, tooltip);

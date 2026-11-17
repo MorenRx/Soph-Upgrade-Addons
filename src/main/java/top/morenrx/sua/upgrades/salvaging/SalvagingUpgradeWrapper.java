@@ -2,6 +2,7 @@ package top.morenrx.sua.upgrades.salvaging;
 
 import dev.shadowsoffire.apotheosis.adventure.affix.AffixHelper;
 import dev.shadowsoffire.apotheosis.adventure.loot.LootRarity;
+import dev.shadowsoffire.apotheosis.adventure.loot.RarityRegistry;
 import dev.shadowsoffire.apotheosis.adventure.socket.gem.GemItem;
 import dev.shadowsoffire.placebo.reload.DynamicHolder;
 import net.minecraft.core.BlockPos;
@@ -10,6 +11,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.ItemHandlerHelper;
 import net.p3pp3rf1y.sophisticatedcore.api.ISlotChangeResponseUpgrade;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import net.p3pp3rf1y.sophisticatedcore.inventory.InventoryHandler;
@@ -19,6 +21,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import top.morenrx.sua.helper.SalvagingHelper;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,25 +39,29 @@ public class SalvagingUpgradeWrapper extends UpgradeWrapperBase<SalvagingUpgrade
         this.filterLogic = new FilterLogic(upgrade, upgradeSaveHandler, this.upgradeItem.getFilterSlotCount());
     }
 
+    public void ensureLocation(@NotNull Level world, @Nullable BlockPos fallbackPos) {
+        if (world.isClientSide() || fallbackPos == null) return;
+        if (this.level == null) this.level = world;
+        if (this.pos == null) this.pos = fallbackPos;
+    }
+
     @Override
     public void onSlotChange(@NotNull IItemHandler handler, int slot) {
-        if (shouldWorkInGUI()) {
+        if (upgradeItem.isEnable() && shouldWorkInGUI()) {
             slotsToSalvaging.add(slot);
         }
     }
 
     @Override
-    public @NotNull ItemStack onBeforeInsert(InventoryHandler inventoryHandler, int slot, @NotNull ItemStack stack, boolean simulate) {
-        if (inventoryHandler.getStackInSlot(slot).isEmpty()) return stack;
-        return onBeforeInsert(inventoryHandler, stack, simulate);
-    }
-
-    @Override
     public @NotNull ItemStack onBeforeInsert(@NotNull InventoryHandler inventoryHandler, @NotNull ItemStack stack, boolean simulate) {
-        if (simulate) return stack;
+        if (!upgradeItem.isEnable()) return stack;
         if (!filterLogic.matchesFilter(stack) || !canSalvaging(stack)) return stack;
-        int consumeCount = trySalvagingAndInsertItem(stack, (tempStack, tempSimulate) ->
-                storageWrapper.getInventoryForUpgradeProcessing().insertItem(tempStack, tempSimulate));
+        BiFunction<ItemStack, Boolean, ItemStack> inserter = (tempStack, tempSimulate) ->
+                storageWrapper.getInventoryForUpgradeProcessing().insertItem(tempStack, tempSimulate);
+        if (simulate) {
+            return canSalvageInto(stack, inserter) ? ItemStack.EMPTY : stack;
+        }
+        int consumeCount = trySalvagingAndInsertItem(stack, inserter);
         if (consumeCount <= 0) return stack;
         if (consumeCount == stack.getCount()) {
             return ItemStack.EMPTY;
@@ -65,19 +72,35 @@ public class SalvagingUpgradeWrapper extends UpgradeWrapperBase<SalvagingUpgrade
         }
     }
 
+    public boolean canSalvageInto(ItemStack stack, BiFunction<ItemStack, Boolean, ItemStack> insertHandler) {
+        List<ItemStack> salvagingResult = SalvagingHelper.getSalvagingResult(stack);
+        if (salvagingResult.isEmpty()) return false;
+
+        if (this.pos == null || this.level == null) {
+            List<ItemStack> merged = mergeResults(salvagingResult);
+            if (merged.size() != 1) return false;
+            return insertHandler.apply(merged.get(0).copy(), true).isEmpty();
+        }
+
+        ItemStack first = salvagingResult.get(0).copy();
+        return insertHandler.apply(first, true).isEmpty();
+    }
+
     public boolean canSalvaging(ItemStack stack) {
-        if (!SalvagingHelper.findMatchSalvaging(stack)) return false;
+        if (!upgradeItem.isEnable() || !SalvagingHelper.findMatchSalvaging(stack)) return false;
 
         DynamicHolder<LootRarity> rarityDynamicHolder = AffixHelper.getRarity(stack);
         if (!rarityDynamicHolder.isBound()) {
             return shouldSalvagingOther() && stack.getMaxStackSize() == 1;
         }
 
-        LootRarity lootRarity = rarityDynamicHolder.get();
+        int rarityIndex = RarityRegistry.INSTANCE.getOrderedRarities().indexOf(rarityDynamicHolder);
+        if (rarityIndex < 0) return false;
+
         if (stack.getItem() instanceof GemItem) {
-            return shouldSalvagingGem() && (shouldGemRarityMask() & (1 << lootRarity.ordinal())) != 0;
+            return shouldSalvagingGem() && (shouldGemRarityMask() & (1 << rarityIndex)) != 0;
         } else {
-            return shouldSalvagingEquipment() && (shouldEquipmentRarityMask() & (1 << lootRarity.ordinal())) != 0;
+            return shouldSalvagingEquipment() && (shouldEquipmentRarityMask() & (1 << rarityIndex)) != 0;
         }
     }
 
@@ -87,6 +110,14 @@ public class SalvagingUpgradeWrapper extends UpgradeWrapperBase<SalvagingUpgrade
         for (int i = 0; i < count; i++, consumeCount++) {
             List<ItemStack> salvagingResult = SalvagingHelper.getSalvagingResult(stack);
             if (salvagingResult.isEmpty()) return consumeCount;
+
+            if (this.pos == null || this.level == null) {
+                List<ItemStack> merged = mergeResults(salvagingResult);
+                if (merged.size() > 1) return consumeCount;
+                if (merged.size() == 1 && !insertHandler.apply(merged.get(0).copy(), true).isEmpty()) {
+                    return consumeCount;
+                }
+            }
 
             for (int j = 0; j < salvagingResult.size(); j++) {
                 ItemStack result = salvagingResult.get(j).copy();
@@ -102,8 +133,30 @@ public class SalvagingUpgradeWrapper extends UpgradeWrapperBase<SalvagingUpgrade
         return consumeCount;
     }
 
+    private static List<ItemStack> mergeResults(List<ItemStack> results) {
+        List<ItemStack> merged = new ArrayList<>();
+        for (ItemStack res : results) {
+            if (res.isEmpty()) continue;
+            ItemStack remaining = res.copy();
+            for (ItemStack existing : merged) {
+                if (ItemHandlerHelper.canItemStacksStack(existing, remaining) && existing.getCount() < existing.getMaxStackSize()) {
+                    int add = Math.min(remaining.getCount(), existing.getMaxStackSize() - existing.getCount());
+                    existing.grow(add);
+                    remaining.shrink(add);
+                    if (remaining.isEmpty()) break;
+                }
+            }
+            while (!remaining.isEmpty()) {
+                int split = Math.min(remaining.getCount(), remaining.getMaxStackSize());
+                merged.add(remaining.copyWithCount(split));
+                remaining.shrink(split);
+            }
+        }
+        return merged;
+    }
+
     private void dropStack(ItemStack stack) {
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty() || this.pos == null || this.level == null) return;
         double x = pos.getX() + 0.5;
         double y = pos.getY() + 1.5;
         double z = pos.getZ() + 0.5;
@@ -115,10 +168,11 @@ public class SalvagingUpgradeWrapper extends UpgradeWrapperBase<SalvagingUpgrade
 
     @Override
     public void tick(@Nullable Entity entity, @NotNull Level world, @NotNull BlockPos pos) {
-        if (this.pos == null || this.level == null){
-            this.pos = pos;
-            this.level = world;
+        if (world.isClientSide() || !upgradeItem.isEnable()) {
+            return;
         }
+        this.pos = pos;
+        this.level = world;
         if (slotsToSalvaging.isEmpty()) {
             return;
         }

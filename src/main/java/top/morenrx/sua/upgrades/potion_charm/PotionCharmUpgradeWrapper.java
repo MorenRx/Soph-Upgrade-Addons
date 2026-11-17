@@ -14,6 +14,7 @@ import net.p3pp3rf1y.sophisticatedcore.upgrades.UpgradeWrapperBase;
 import net.p3pp3rf1y.sophisticatedcore.util.NBTHelper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import top.morenrx.sua.init.SUACompat;
 
 import java.util.function.Consumer;
 
@@ -28,7 +29,7 @@ public class PotionCharmUpgradeWrapper extends UpgradeWrapperBase<PotionCharmUpg
             protected void onContentsChanged(int slot) {
                 super.onContentsChanged(slot);
                 ItemStack stack = getStackInSlot(slot);
-                if (!stack.isEmpty()) {
+                if (!stack.isEmpty() && SUACompat.APOTHEOSIS.getAsBoolean() && stack.getItem() instanceof PotionCharmItem) {
                     CompoundTag tag = stack.getOrCreateTag();
                     if (!tag.getBoolean("charm_enabled")) {
                         tag.putBoolean("charm_enabled", true);
@@ -40,7 +41,7 @@ public class PotionCharmUpgradeWrapper extends UpgradeWrapperBase<PotionCharmUpg
 
             @Override
             public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-                return stack.isEmpty() || PotionCharmItem.hasEffect(stack);
+                return stack.isEmpty() || (SUACompat.APOTHEOSIS.getAsBoolean() && stack.getItem() instanceof PotionCharmItem && PotionCharmItem.hasEffect(stack));
             }
 
             @Override
@@ -61,12 +62,20 @@ public class PotionCharmUpgradeWrapper extends UpgradeWrapperBase<PotionCharmUpg
 
     @Override
     public void tick(@Nullable Entity entity, @NotNull Level level, @NotNull BlockPos pos) {
-        if (level.isClientSide() || !(entity instanceof ServerPlayer player)) return;
+        if (level.isClientSide() || !upgradeItem.isEnable() || !(entity instanceof ServerPlayer player)) return;
         if (player.tickCount % COOLDOWN_TICKS != 0) return;
         for (int i = 0; i < inventory.getSlots(); i++) {
             ItemStack stack = inventory.getStackInSlot(i);
-            if (stack.isEmpty()) continue;
-            stack.inventoryTick(level, player, -1, false);
+            if (stack.isEmpty() || !(stack.getItem() instanceof PotionCharmItem) || !PotionCharmItem.hasEffect(stack)) continue;
+            ItemStack copy = stack.copy();
+            CompoundTag tag = copy.getOrCreateTag();
+            if (!tag.getBoolean("charm_enabled")) {
+                tag.putBoolean("charm_enabled", true);
+            }
+            copy.inventoryTick(level, player, -1, false);
+            if (!ItemStack.matches(stack, copy)) {
+                inventory.setStackInSlot(i, copy.isEmpty() ? ItemStack.EMPTY : copy);
+            }
         }
     }
 

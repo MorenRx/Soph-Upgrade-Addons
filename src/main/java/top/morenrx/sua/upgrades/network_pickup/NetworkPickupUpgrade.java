@@ -17,6 +17,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import top.morenrx.sua.helper.NetworkUpgradeHelper;
 import top.morenrx.sua.upgrades.base.ISUAItemConfig;
+import top.morenrx.sua.upgrades.compat.network.NetworkStorageProvider;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -69,7 +70,9 @@ public class NetworkPickupUpgrade extends UpgradeItemBase<NetworkPickupUpgradeWr
 
     @Override
     public void appendHoverText(@NotNull ItemStack stack, @Nullable Level worldIn, @NotNull List<Component> tooltip, @NotNull TooltipFlag flagIn) {
-        super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        if (isEnable() && NetworkStorageProvider.get().hasExternalStorages()) {
+            super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        }
         NetworkUpgradeHelper.appendHoverText(stack, worldIn, tooltip, flagIn, this::isEnable);
     }
 

@@ -7,6 +7,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.slf4j.Logger;
 import top.morenrx.sua.helper.SalvagingHelper;
+import top.morenrx.sua.init.SUACompat;
 import top.morenrx.sua.init.SUAConfig;
 import top.morenrx.sua.init.SUAItems;
 import top.morenrx.sua.init.SUANetwork;
@@ -25,7 +26,9 @@ public class SophUpgradeAddons {
         SUARecipes.init(modEventBus);
         SUANetwork.init();
 
-        SalvagingHelper.init();
+        if (SUACompat.APOTHEOSIS.getAsBoolean()) {
+            SalvagingHelper.init();
+        }
     }
 
 

@@ -8,6 +8,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.level.LevelEvent;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import org.jetbrains.annotations.Nullable;
+import top.morenrx.sua.init.SUACompat;
 import top.morenrx.sua.upgrades.salvaging.SalvagingUpgrade;
 import top.morenrx.sua.upgrades.salvaging.SalvagingUpgradeWrapper;
 
@@ -38,6 +39,7 @@ public class SalvagingHelper {
 
     @Nullable
     public static SalvagingUpgradeWrapper shouldSalvaging(IStorageWrapper storageWrapper, ItemStack stack) {
+        if (!SUACompat.APOTHEOSIS.getAsBoolean()) return null;
         List<SalvagingUpgradeWrapper> wrappers = storageWrapper.getUpgradeHandler().getTypeWrappers(SalvagingUpgrade.TYPE);
         for (SalvagingUpgradeWrapper upgradeWrapper : wrappers) {
             if (upgradeWrapper.getFilterLogic().matchesFilter(stack) && upgradeWrapper.canSalvaging(stack)) {
@@ -48,14 +50,16 @@ public class SalvagingHelper {
     }
 
     public static List<ItemStack> getSalvagingResult(ItemStack stack) {
-        Level l = levelRef.get();
         List<ItemStack> stacks = new ArrayList<>();
+        if (!SUACompat.APOTHEOSIS.getAsBoolean()) return stacks;
+        Level l = levelRef.get();
         if (l == null) return stacks;
         stacks.addAll(SalvagingMenu.salvageItem(l, stack));
         return stacks;
     }
 
     public static boolean findMatchSalvaging(ItemStack stack) {
+        if (!SUACompat.APOTHEOSIS.getAsBoolean()) return false;
         Level l = levelRef.get();
         if (l == null) return false;
         return SalvagingMenu.findMatch(l, stack) != null;

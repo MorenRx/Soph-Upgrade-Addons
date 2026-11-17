@@ -4,9 +4,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -18,7 +20,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import org.jetbrains.annotations.Nullable;
-import top.morenrx.sua.SophUpgradeAddons;
 import top.morenrx.sua.data.NetworkLocation;
 import top.morenrx.sua.helper.NetworkStorageHelper;
 
@@ -58,26 +59,49 @@ public interface INetworkStorage {
         NetworkStorageHelper.clearStorageTag(upgradeStack, getName());
     }
 
+    private static ResourceLocation getBoundDimension(CompoundTag tag) {
+        if (tag == null || !tag.contains(Data.KEY_POS, Tag.TAG_ANY_NUMERIC) || !tag.contains(Data.KEY_DIM, Tag.TAG_STRING)) {
+            return null;
+        }
+        String dim = tag.getString(Data.KEY_DIM);
+        if (dim.isEmpty() || dim.startsWith(":")) {
+            return null;
+        }
+        ResourceLocation dimLocation = ResourceLocation.tryParse(dim);
+        if (dimLocation == null || dimLocation.getNamespace().isEmpty() || dimLocation.getPath().isEmpty()) {
+            return null;
+        }
+        return dimLocation;
+    }
+
     default boolean hasBinding(ItemStack upgradeStack) {
-        CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
-        return tag != null && tag.contains(Data.KEY_POS) && !tag.getString(Data.KEY_DIM).isEmpty();
+        return getBoundDimension(NetworkStorageHelper.getStorageTag(upgradeStack, getName())) != null;
     }
 
     default void appendTooltip(ItemStack upgradeStack, List<Component> tooltip) {
         CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
-        if (tag != null && tag.contains(Data.KEY_POS) && !tag.getString(Data.KEY_DIM).isEmpty()) {
-            long pos = tag.getLong(Data.KEY_POS);
-            String dim = tag.getString(Data.KEY_DIM);
-            BlockPos blockPos = BlockPos.of(pos);
-            String[] split = dim.split(":");
-            String dimKey = "dimension." + split[0] + "." + split[1];
+        ResourceLocation dimLocation = getBoundDimension(tag);
+        if (dimLocation != null) {
+            BlockPos blockPos = BlockPos.of(tag.getLong(Data.KEY_POS));
+            String dimKey = "dimension." + dimLocation.getNamespace() + "." + dimLocation.getPath();
             MutableComponent linkedComponent = Component
-                    .translatable("item.soph_upgrade_addons.network_pickup_upgrade.tooltip.linked." + getName())
+                    .translatable(upgradeStack.getDescriptionId() + ".tooltip.linked." + getName())
                     .withStyle(ChatFormatting.AQUA);
-            linkedComponent.append(Component.translatableWithFallback(dimKey, split[1]))
+            linkedComponent.append(Component.translatableWithFallback(dimKey, dimLocation.getPath()))
                     .append(String.format(" %d, %d, %d", blockPos.getX(), blockPos.getY(), blockPos.getZ()));
             tooltip.add(linkedComponent);
         }
+    }
+
+    default NetworkLocation resolveLocation(String type, ItemStack upgradeStack) {
+        CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
+        ResourceLocation dimLocation = getBoundDimension(tag);
+        if (dimLocation == null)
+            return new NetworkLocation(type, this, false, null, null, -1);
+
+        ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION, dimLocation);
+        BlockPos blockPos = BlockPos.of(tag.getLong(Data.KEY_POS));
+        return new NetworkLocation(type, this, true, dimKey, blockPos, -1);
     }
 
     default ItemStack insert(IStorageWrapper storageWrapper, ItemStack upgradeStack, ServerLevel serverLevel, Player player, ItemStack toInsert, boolean simulate) {
@@ -109,17 +133,17 @@ public interface INetworkStorage {
 
     default @Nullable BlockEntity getTargetBlockEntity(ItemStack upgradeStack, ServerLevel currentLevel) {
         CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
-        if (tag == null || !tag.contains(Data.KEY_POS) || tag.getString(Data.KEY_DIM).isEmpty())
+        ResourceLocation dimLocation = getBoundDimension(tag);
+        if (dimLocation == null)
             return null;
 
-        long pos = tag.getLong(Data.KEY_POS);
-        String dim = tag.getString(Data.KEY_DIM);
-        ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION, SophUpgradeAddons.parse(dim));
+        ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION, dimLocation);
 
         ServerLevel targetLevel = currentLevel.getServer().getLevel(dimKey);
-        if (targetLevel == null) return null;
+        BlockPos blockPos = BlockPos.of(tag.getLong(Data.KEY_POS));
+        if (targetLevel == null || !targetLevel.isLoaded(blockPos)) return null;
 
-        return targetLevel.getBlockEntity(BlockPos.of(pos));
+        return targetLevel.getBlockEntity(blockPos);
     }
 
     @FunctionalInterface

@@ -6,6 +6,7 @@ import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.wintercogs.beyonddimensions.common.block.entity.NetedBlockEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraftforge.common.util.FakePlayer;
 import net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper;
 import org.jetbrains.annotations.Nullable;
 import top.morenrx.sua.data.NetworkLocation;
@@ -42,22 +44,40 @@ public class BDNetworkStorage implements INetworkStorage {
         return blockEntity instanceof NetedBlockEntity;
     }
 
+    private static boolean hasPermission(DimensionsNet net, @Nullable Player player) {
+        if (player == null || player instanceof FakePlayer) {
+            return true;
+        }
+        return net.isOwner(player) || net.isManager(player) || net.getPlayers().contains(player.getUUID());
+    }
+
+    private static int getBoundNetId(CompoundTag tag) {
+        if (tag == null || !tag.contains(Data.KEY_ID, Tag.TAG_ANY_NUMERIC)) {
+            return DimensionsNet.NO_PRIMARY_NET_ID;
+        }
+        int netId = tag.getInt(Data.KEY_ID);
+        return netId >= 0 ? netId : DimensionsNet.NO_PRIMARY_NET_ID;
+    }
+
     @Override
     public InteractionResult onBindBlock(UseOnContext context, BlockEntity blockEntity, ItemStack upgradeStack) {
         if (!(blockEntity instanceof NetedBlockEntity netedBlockEntity)) {
             return InteractionResult.PASS;
         }
+        int netId = netedBlockEntity.getNetId();
+        if (netId < 0 || netId == DimensionsNet.NO_PRIMARY_NET_ID) {
+            return InteractionResult.FAIL;
+        }
         Level level = context.getLevel();
         Player player = context.getPlayer();
         if (!level.isClientSide() && player != null) {
-            int netId = netedBlockEntity.getNetId();
-            if (netId == DimensionsNet.NO_PRIMARY_NET_ID)
+            DimensionsNet net = netedBlockEntity.getNet();
+            if (net == null || net.deleted || !hasPermission(net, player)) {
                 return InteractionResult.FAIL;
-
+            }
             CompoundTag tag = NetworkStorageHelper.getOrCreateStorageTag(upgradeStack, getName());
             tag.putInt(Data.KEY_ID, netId);
-            DimensionsNet net = netedBlockEntity.getNet();
-            Component netName = net != null ? net.getNetworkName() : Component.literal("#" + netId);
+            Component netName = net.getNetworkName();
             player.sendSystemMessage(Component.translatable("message.soph_upgrade_addons.network.bd.linker", netName, netId));
         }
         return InteractionResult.sidedSuccess(level.isClientSide());
@@ -82,40 +102,39 @@ public class BDNetworkStorage implements INetworkStorage {
 
     @Override
     public boolean hasBinding(ItemStack upgradeStack) {
-        CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
-        return tag != null && tag.contains(Data.KEY_ID) && tag.getInt(Data.KEY_ID) != DimensionsNet.NO_PRIMARY_NET_ID;
+        return getBoundNetId(NetworkStorageHelper.getStorageTag(upgradeStack, getName())) != DimensionsNet.NO_PRIMARY_NET_ID;
     }
 
     @Override
     public void appendTooltip(ItemStack upgradeStack, List<Component> tooltip) {
-        CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
-        if (tag != null && tag.contains(Data.KEY_ID)) {
-            int netId = tag.getInt(Data.KEY_ID);
-            if (netId != DimensionsNet.NO_PRIMARY_NET_ID) {
-                MutableComponent linkedComponent = Component
-                        .translatable("item.soph_upgrade_addons.network_pickup_upgrade.tooltip.linked.bd")
-                        .withStyle(ChatFormatting.AQUA)
-                        .append(Component.literal(" #" + netId));
-                tooltip.add(linkedComponent);
-            }
+        int netId = getBoundNetId(NetworkStorageHelper.getStorageTag(upgradeStack, getName()));
+        if (netId != DimensionsNet.NO_PRIMARY_NET_ID) {
+            MutableComponent linkedComponent = Component
+                    .translatable(upgradeStack.getDescriptionId() + ".tooltip.linked.bd")
+                    .withStyle(ChatFormatting.AQUA)
+                    .append(Component.literal(" #" + netId));
+            tooltip.add(linkedComponent);
         }
     }
 
     @Override
+    public NetworkLocation resolveLocation(String type, ItemStack upgradeStack) {
+        int id = getBoundNetId(NetworkStorageHelper.getStorageTag(upgradeStack, getName()));
+        boolean bound = id != DimensionsNet.NO_PRIMARY_NET_ID;
+        return new NetworkLocation(type, this, bound, null, null, id);
+    }
+
+    @Override
     public ItemStack insert(IStorageWrapper storageWrapper, ItemStack upgradeStack, ServerLevel serverLevel, Player player, ItemStack toInsert, boolean simulate, @Nullable NetworkLocation location) {
-        int netId;
-        if (location != null && location.hasBinding()) {
-            netId = location.netId();
-        } else {
-            CompoundTag tag = NetworkStorageHelper.getStorageTag(upgradeStack, getName());
-            if (tag == null || !tag.contains(Data.KEY_ID)) return toInsert;
-            netId = tag.getInt(Data.KEY_ID);
-        }
-        if (netId == DimensionsNet.NO_PRIMARY_NET_ID)
+        if (toInsert.isEmpty()) return ItemStack.EMPTY;
+        int netId = (location != null && location.hasBinding())
+                ? location.netId()
+                : getBoundNetId(NetworkStorageHelper.getStorageTag(upgradeStack, getName()));
+        if (netId < 0 || netId == DimensionsNet.NO_PRIMARY_NET_ID)
             return toInsert;
 
         DimensionsNet net = DimensionsNet.getNetFromId(netId);
-        if (net == null || net.deleted)
+        if (net == null || net.deleted || !hasPermission(net, player))
             return toInsert;
 
         KeyAmount remaining = net.getUnifiedStorage().insert(new ItemStackKey(toInsert), toInsert.getCount(), simulate);
@@ -129,8 +148,10 @@ public class BDNetworkStorage implements INetworkStorage {
     public NetworkInsertHandler getDepositInsertHandler(BlockEntity blockEntity) {
         if (!(blockEntity instanceof NetedBlockEntity netedBlockEntity)) return null;
         DimensionsNet net = netedBlockEntity.getNet();
-        if (net == null) return null;
+        if (net == null || net.deleted) return null;
         return (stack, player, simulate) -> {
+            if (stack.isEmpty()) return ItemStack.EMPTY;
+            if (net.deleted || !hasPermission(net, player)) return stack;
             KeyAmount remaining = net.getUnifiedStorage().insert(new ItemStackKey(stack), stack.getCount(), simulate);
             if (remaining.isEmpty()) return ItemStack.EMPTY;
             ItemStack copy = stack.copy();
@@ -146,6 +167,7 @@ public class BDNetworkStorage implements INetworkStorage {
         if (net == null || net.deleted) return null;
 
         return (filterStack, maxAmount, player, simulate) -> {
+            if (filterStack.isEmpty() || maxAmount <= 0 || net.deleted || !hasPermission(net, player)) return ItemStack.EMPTY;
             KeyAmount extracted = net.getUnifiedStorage().extract(new ItemStackKey(filterStack), maxAmount, simulate, true);
             if (extracted.isEmpty() || extracted.amount() <= 0) return ItemStack.EMPTY;
             ItemStack copy = filterStack.copy();
@@ -162,9 +184,9 @@ public class BDNetworkStorage implements INetworkStorage {
 
         List<ItemStack> snapshot = new ArrayList<>();
         for (KeyAmount keyAmount : net.getUnifiedStorage().getStorage()) {
-            if (keyAmount.key() instanceof ItemStackKey) {
-                Object obj = keyAmount.toStack();
-                if (obj instanceof ItemStack stack && !stack.isEmpty())
+            if (keyAmount.amount() > 0 && keyAmount.key() instanceof ItemStackKey itemKey) {
+                ItemStack stack = itemKey.copyStack();
+                if (!stack.isEmpty())
                     snapshot.add(stack);
             }
         }
@@ -174,4 +196,3 @@ public class BDNetworkStorage implements INetworkStorage {
         }
     }
 }
-

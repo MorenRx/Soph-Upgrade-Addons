@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
@@ -41,7 +42,7 @@ public class DrinkUpgradeWrapper extends UpgradeWrapperBase<DrinkUpgradeWrapper,
 
     @Override
     public void tick(@Nullable Entity entity, @NotNull Level level, @NotNull BlockPos pos) {
-        if (isInCooldown(level) || (entity != null && !(entity instanceof Player))) {
+        if (!upgradeItem.isEnable() || level.isClientSide() || isInCooldown(level) || (entity != null && !(entity instanceof Player))) {
             return;
         }
 
@@ -89,6 +90,8 @@ public class DrinkUpgradeWrapper extends UpgradeWrapperBase<DrinkUpgradeWrapper,
         if (!isDrink(stack, compat) || !meetsPurity(stack, compat)) return false;
         if (!filterLogic.matchesFilter(stack)) return false;
         if (!(isThirstEnoughForDrink(thirstLevel, stack, compat) || shouldDrinkForHurt() && thirstLevel > 0 && isHurt)) return false;
+        FoodProperties foodProperties = stack.getFoodProperties(player);
+        if (foodProperties != null && foodProperties.getNutrition() > 0 && !player.canEat(foodProperties.canAlwaysEat())) return false;
 
         ItemStack singleItemCopy = stack.copy();
         singleItemCopy.setCount(1);

@@ -40,6 +40,11 @@ public class BackpackNetworkStorage implements INetworkStorage {
     }
 
     @Override
+    public NetworkLocation resolveLocation(String type, ItemStack upgradeStack) {
+        return new NetworkLocation(type, this, true, null, null, -1);
+    }
+
+    @Override
     public ItemStack insert(IStorageWrapper storageWrapper, ItemStack upgradeStack, ServerLevel serverLevel, Player player, ItemStack toInsert, boolean simulate, @Nullable NetworkLocation location) {
         if (storageWrapper == null) return toInsert;
         return storageWrapper.getInventoryForUpgradeProcessing().insertItem(toInsert, simulate);

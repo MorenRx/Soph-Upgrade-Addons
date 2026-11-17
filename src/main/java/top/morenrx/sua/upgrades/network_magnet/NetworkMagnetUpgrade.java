@@ -53,7 +53,7 @@ public class NetworkMagnetUpgrade extends UpgradeItemBase<NetworkMagnetUpgradeWr
 
     @Override
     public boolean isEnable() {
-        return enable.getAsBoolean() && NetworkStorageProvider.get().hasExternalStorages();
+        return enable.getAsBoolean();
     }
 
     @Override
@@ -81,7 +81,9 @@ public class NetworkMagnetUpgrade extends UpgradeItemBase<NetworkMagnetUpgradeWr
 
     @Override
     public void appendHoverText(@NotNull ItemStack stack, @Nullable Level worldIn, @NotNull List<Component> tooltip, @NotNull TooltipFlag flagIn) {
-        super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        if (isEnable() && NetworkStorageProvider.get().hasExternalStorages()) {
+            super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        }
         NetworkUpgradeHelper.appendHoverText(stack, worldIn, tooltip, flagIn, this::isEnable);
     }
 
